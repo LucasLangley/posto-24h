@@ -353,10 +353,9 @@ function makePump(x, tex, rusty) {
 W.pumps = [makePump(-4.5, pumpTex[0]), makePump(4.5, pumpTex[1])];
 W.extraPump = makePump(0, pumpTex[2], true);
 // placa de preços
-box(0.4, 5, 0.4, M.metal, -20, 2.5, -27, scene, true);
-box(2.5, 3.1, 0.35, M.dark, -20, 6.3, -27);
+W.priceProc = [box(0.4, 5, 0.4, M.metal, -20, 2.5, -27, scene, true), box(2.5, 3.1, 0.35, M.dark, -20, 6.3, -27)];
 const pMat = new THREE.MeshBasicMaterial({ map: priceTex, color: 0xbbbbbb });
-plane(2.3, 2.9, pMat, -20, 6.3, -27.19, Math.PI); plane(2.3, 2.9, pMat, -20, 6.3, -26.81);
+W.pricePlanes = [plane(2.3, 2.9, pMat, -20, 6.3, -27.19, Math.PI), plane(2.3, 2.9, pMat, -20, 6.3, -26.81)];
 // poste de sódio
 box(0.2, 7, 0.2, M.metal, 10, 3.5, -29, scene, true);
 box(0.15, 0.15, 1.6, M.metal, 10, 6.95, -29.8);
@@ -441,6 +440,117 @@ for (const s of [-1, 1]) { const h = new THREE.Mesh(new THREE.SphereGeometry(0.1
 box(4.4, 1.2, 1.9, M.dark, 0, 0.8, 0, W.passer);
 W.passLight = new THREE.PointLight(0xfff0d0, 0, 30, 1.5); W.passLight.position.set(3, 1.2, 0); W.passer.add(W.passLight);
 W.passer.visible = false;
+
+// ================================================================ ambientação (o posto não pode parecer vazio)
+{
+  const decal = (tex, w, h, x, z, ry = 0, extra = {}) => {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map: tex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, roughness: 0.9, ...extra }));
+    m.rotation.set(-Math.PI / 2, 0, ry); m.position.set(x, 0.004, z); scene.add(m); return m;
+  };
+  // borda zebrada das ilhas (amarelo e preto, como nos postos de verdade)
+  const zebra = canvasTex(256, 32, (g, w, h) => { g.fillStyle = '#1a1a1a'; g.fillRect(0, 0, w, h); g.fillStyle = '#d9b21c'; for (let x = -h; x < w + h; x += 32) { g.beginPath(); g.moveTo(x, h); g.lineTo(x + 16, h); g.lineTo(x + 16 + h, 0); g.lineTo(x + h, 0); g.fill(); } speckle(g, w, h, 300, '0,0,0', 0.4); });
+  zebra.wrapS = THREE.RepeatWrapping;
+  const zMat = (rep) => { const t = zebra.clone(); t.repeat.set(rep, 1); t.needsUpdate = true; return std({ map: t, roughness: 0.8 }); };
+  for (const g of [...W.pumps, W.extraPump]) {
+    for (const s of [-1, 1]) {
+      plane(7, 0.18, zMat(9), s * 0.701, 0.09, 0, s * Math.PI / 2, 0, g);
+      plane(1.4, 0.18, zMat(2), 0, 0.09, s * 3.501, s > 0 ? 0 : Math.PI, 0, g);
+    }
+  }
+  // manchas de óleo e poças no concreto
+  const blot = (seed) => canvasTex(128, 128, (g, w, h) => {
+    for (let i = 0; i < 9; i++) { const r = rnd(12, 40); const gr = g.createRadialGradient(64 + rnd(-25, 25), 64 + rnd(-25, 25), 1, 64, 64, r + 30); gr.addColorStop(0, `rgba(12,9,6,${rnd(0.35, 0.7)})`); gr.addColorStop(1, 'rgba(12,9,6,0)'); g.fillStyle = gr; g.beginPath(); g.ellipse(64 + rnd(-20, 20), 64 + rnd(-20, 20), r, r * rnd(0.5, 1), rnd(3), 0, 7); g.fill(); }
+  });
+  const oils = [blot(), blot(), blot()];
+  for (const [x, z, s] of [[-4.5, -11.2, 1.4], [-3.4, -14.6, 1.1], [4.6, -10.6, 1.6], [3.6, -15.2, 1.2], [5.6, -13.4, 0.9], [-5.8, -12.9, 1], [0.4, -8.2, 2.2], [-1.2, -18.4, 1.7], [-14, -4, 2.4], [-13.4, -1.2, 1.1], [7, -3.5, 1.3], [-2.6, -24, 2], [12, -20, 1.8], [-9, -8, 1.2]]) decal(oils[Math.floor(rnd(3))], s, s, x, z, rnd(6));
+  const poca = canvasTex(128, 128, (g) => { const gr = g.createRadialGradient(64, 64, 10, 64, 64, 62); gr.addColorStop(0, 'rgba(8,10,12,.85)'); gr.addColorStop(0.75, 'rgba(8,10,12,.7)'); gr.addColorStop(1, 'rgba(8,10,12,0)'); g.fillStyle = gr; g.beginPath(); g.ellipse(64, 64, 62, 40, 0.3, 0, 7); g.fill(); });
+  for (const [x, z, s] of [[-7.5, -18.5, 3], [8.5, -9, 2.4], [-11, -22, 3.4], [16, -12, 2.6]]) decal(poca, s, s * 0.7, x, z, rnd(6), { roughness: 0.05, metalness: 0.3 });
+  // vagas pintadas na frente da loja (à esquerda da porta)
+  const tinta = std({ color: 0xcfcabb, roughness: 0.85 });
+  for (const x of [-8.6, -6.1, -3.6]) { const l = plane(0.1, 4.2, tinta, x, 0.005, -3.1, 0, -Math.PI / 2); l.material.polygonOffset = true; l.material.polygonOffsetFactor = -2; }
+  const stop = plane(5, 0.1, tinta, -6.1, 0.005, -5.25, 0, -Math.PI / 2); stop.material.polygonOffset = true;
+  // cones de sinalização
+  const coneTex = canvasTex(64, 64, (g, w, h) => { g.fillStyle = '#d4561c'; g.fillRect(0, 0, w, h); g.fillStyle = '#e8e4d8'; g.fillRect(0, 22, w, 10); speckle(g, w, h, 150, '30,20,10', 0.3); });
+  const coneMat = std({ map: coneTex, roughness: 0.6 }), baseMat = std({ color: 0x1b1b1b, roughness: 0.9 });
+  for (const [x, z] of [[9.6, -7.6], [10.1, -5.2], [22, -28.4], [19.5, -28.6], [-11.2, -9.5]]) {
+    const c = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.7, 14, 1, true), coneMat); c.position.set(x, 0.38, z); scene.add(c);
+    box(0.4, 0.04, 0.4, baseMat, x, 0.02, z);
+  }
+  // mesa de plástico com as cadeiras e tapete na porta
+  const plast = std({ color: 0xd9d6cc, roughness: 0.55 });
+  const tampo = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.03, 24), plast); tampo.position.set(3.9, 0.72, -0.95); scene.add(tampo);
+  const pe = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.22, 0.72, 12), plast); pe.position.set(3.9, 0.36, -0.95); scene.add(pe);
+  solid(3.5, -1.35, 4.3, -0.55);
+  box(1.6, 0.015, 0.9, std({ color: 0x2b2420, roughness: 1 }), 0, 0.008, -0.6);
+  // placas da estrada: limite de velocidade, aviso do posto e o km 47 (o km da história)
+  const signTex = (draw) => canvasTex(128, 128, draw);
+  const placas = [
+    [-42, signTex((g) => { g.fillStyle = '#eee'; g.beginPath(); g.arc(64, 64, 60, 0, 7); g.fill(); g.lineWidth = 14; g.strokeStyle = '#b3201b'; g.stroke(); g.fillStyle = '#111'; g.font = 'bold 54px Arial'; g.textAlign = 'center'; g.fillText('60', 64, 83); })],
+    [36, signTex((g, w, h) => { g.fillStyle = '#1d5a2e'; g.fillRect(0, 16, w, 96); g.strokeStyle = '#eee'; g.lineWidth = 4; g.strokeRect(6, 22, w - 12, 84); g.fillStyle = '#eee'; g.font = 'bold 22px Arial'; g.textAlign = 'center'; g.fillText('POSTO 24H', 64, 58); g.font = '18px Arial'; g.fillText('500 m  ←', 64, 88); })],
+    [-26, signTex((g, w, h) => { g.fillStyle = '#eee'; g.fillRect(24, 4, 80, 120); g.fillStyle = '#111'; g.font = 'bold 20px Arial'; g.textAlign = 'center'; g.fillText('KM', 64, 44); g.font = 'bold 40px Arial'; g.fillText('47', 64, 92); })],
+  ];
+  for (const [x, tex] of placas) {
+    box(0.08, 2.4, 0.08, M.metal, x, 1.2, -29.6);
+    plane(0.9, 0.9, std({ map: tex, roughness: 0.6, side: THREE.DoubleSide }), x, 2.3, -29.65, Math.PI);
+  }
+  // mais postes ao longo da estrada (sem luz extra: cabeça acesa e uma poça de luz no chão)
+  const luzChao = canvasTex(128, 128, (g) => { const gr = g.createRadialGradient(64, 64, 2, 64, 64, 64); gr.addColorStop(0, 'rgba(255,150,60,.55)'); gr.addColorStop(1, 'rgba(255,150,60,0)'); g.fillStyle = gr; g.fillRect(0, 0, 128, 128); });
+  const luzMat = new THREE.MeshBasicMaterial({ map: luzChao, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: true });
+  for (const x of [-38, 34, 62]) {
+    box(0.2, 7, 0.2, M.metal, x, 3.5, -29, scene, true);
+    box(0.15, 0.15, 1.6, M.metal, x, 6.95, -29.8);
+    box(0.5, 0.15, 0.3, glow(0xffa64a, 2.2), x, 6.85, -30.5);
+    const p = plane(9, 9, luzMat, x, 0.02, -31, 0, -Math.PI / 2); p.renderOrder = 1;
+  }
+  // cerca de arame no fundo e nas laterais do terreno
+  const post = new THREE.CylinderGeometry(0.05, 0.05, 1.5, 6), postMat = std({ color: 0x4a3a2a, roughness: 1 });
+  const fence = [];
+  for (let x = -28; x <= 28; x += 2.5) fence.push([x, 15.5]);
+  for (let z = -26; z < 15.5; z += 2.5) { fence.push([-28.5, z]); fence.push([28.5, z]); }
+  const posts = new THREE.InstancedMesh(post, postMat, fence.length);
+  fence.forEach(([x, z], i) => posts.setMatrixAt(i, new THREE.Matrix4().makeTranslation(x, 0.75, z)));
+  scene.add(posts);
+  const arame = new THREE.LineBasicMaterial({ color: 0x555049 });
+  for (const y of [0.5, 0.95, 1.4]) {
+    const pts = [[-28.5, -26], [-28.5, 15.5], [28.5, 15.5], [28.5, -26]].map(([x, z]) => new THREE.Vector3(x, y, z));
+    scene.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), arame));
+  }
+  // mato: tufos espalhados fora do concreto e da estrada
+  const matoTex = canvasTex(64, 64, (g, w, h) => { for (let i = 0; i < 26; i++) { g.strokeStyle = `rgba(${rnd(40, 80)},${rnd(60, 100)},${rnd(25, 45)},${rnd(0.6, 1)})`; g.lineWidth = rnd(1, 2.5); g.beginPath(); const x = rnd(8, 56); g.moveTo(x, h); g.quadraticCurveTo(x + rnd(-6, 6), h * 0.5, x + rnd(-14, 14), rnd(4, 30)); g.stroke(); } });
+  const matoMat = new THREE.MeshStandardMaterial({ map: matoTex, transparent: true, alphaTest: 0.35, side: THREE.DoubleSide, roughness: 1 });
+  const tufoGeo = new THREE.PlaneGeometry(0.9, 0.7); tufoGeo.translate(0, 0.35, 0);
+  const tufos = [];
+  while (tufos.length < 700) {
+    const x = rnd(-60, 60), z = rnd(-75, 30);
+    const noConcreto = x > -30 && x < 30 && z > -30 && z < 0, naEstrada = z > -39.5 && z < -29.5, naLoja = x > -9.5 && x < 16.5 && z > -0.5 && z < 12.5;
+    if (!noConcreto && !naEstrada && !naLoja) tufos.push([x, z]);
+  }
+  const mato = new THREE.InstancedMesh(tufoGeo, matoMat, tufos.length * 2);
+  const q = new THREE.Quaternion(), e = new THREE.Euler(), sc = new THREE.Vector3(), pv = new THREE.Vector3(), m4 = new THREE.Matrix4();
+  tufos.forEach(([x, z], i) => { for (const k of [0, 1]) { e.set(0, rnd(3) + k * Math.PI / 2, 0); q.setFromEuler(e); const s = rnd(0.6, 1.5); sc.set(s, s * rnd(0.8, 1.3), s); pv.set(x, 0, z); mato.setMatrixAt(i * 2 + k, m4.compose(pv, q, sc)); } });
+  scene.add(mato);
+  // do outro lado da estrada: uma borracharia fechada e um ponto de ônibus vazio
+  const portaTex = canvasTex(128, 128, (g, w, h) => { g.fillStyle = '#5c5a55'; g.fillRect(0, 0, w, h); for (let y = 0; y < h; y += 6) { g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(0, y, w, 2); } speckle(g, w, h, 700, '90,50,20', 0.5); g.fillStyle = '#e8e4d8'; g.font = 'bold 15px Arial'; g.textAlign = 'center'; g.fillText('BORRACHARIA', 64, 30); });
+  box(7, 3.4, 5, M.wall, -24, 1.7, -46, scene, true);
+  box(7.4, 0.25, 5.4, M.ceil, -24, 3.5, -46);
+  plane(3.6, 2.8, std({ map: portaTex, roughness: 0.8, metalness: 0.3 }), -24, 1.4, -43.49, Math.PI);
+  for (const [x, y] of [[-25.6, 0.4], [-24.7, 0.3], [-22.3, 0.35]]) { const t = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.12, 8, 18), std({ color: 0x151515, roughness: 0.9 })); t.position.set(x, y, -42.9); t.rotation.set(Math.PI / 2 - 0.2, 0, rnd(1)); scene.add(t); }
+  // ponto de ônibus
+  const pMetal = std({ color: 0x3d4a55, roughness: 0.5, metalness: 0.5 });
+  for (const x of [13.2, 16.8]) box(0.1, 2.5, 0.1, pMetal, x, 1.25, -41.2);
+  box(4, 0.08, 1.6, pMetal, 15, 2.5, -41.7);
+  box(3.6, 1.6, 0.05, M.glass, 15, 1.4, -42.4);
+  box(2.8, 0.06, 0.4, M.wood, 15, 0.5, -42.1);
+  solid(12.9, -42.6, 17.1, -40.9);
+  // luzes "pintadas" (sem custo de luz real): tubo fluorescente no ponto e lâmpada na porta da borracharia
+  const brilho = (cor) => canvasTex(128, 128, (g) => { const gr = g.createRadialGradient(64, 64, 2, 64, 64, 64); gr.addColorStop(0, cor); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(0, 0, 128, 128); });
+  const poolMat = (cor) => new THREE.MeshBasicMaterial({ map: brilho(cor), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+  W.busTube = box(1.6, 0.05, 0.08, glow(0xe8f4ff, 2.4), 15, 2.44, -41.8);
+  W.busPool = plane(5, 4, poolMat('rgba(200,225,255,.45)'), 15, 0.03, -41.6, 0, -Math.PI / 2);
+  box(0.25, 0.12, 0.12, glow(0xffc070, 2.6), -24, 3.1, -43.35);
+  plane(6, 5, poolMat('rgba(255,180,90,.4)'), -24, 0.03, -42, 0, -Math.PI / 2);
+  plane(5, 3.2, poolMat('rgba(255,180,90,.3)'), -24, 1.7, -43.45, Math.PI);
+}
 
 // ================================================================ figuras
 function makeFigure({ face = FACE, body = 0x09090b, layer = 0 } = {}) {
@@ -672,7 +782,11 @@ const ANOM = {
   clock_backwards: { lvl: 1, name: 'o relógio da parede andando pra trás', on() { W.clockDir = -9; }, off() { W.clockDir = 1; } },
   plate: { lvl: 1, name: 'a placa do carro dizendo NÃO SAIA', on() { drawPlate('N4O-5A1A'); }, off() { drawPlate('QRT-4E17'); } },
   pump_text: { lvl: 1, name: 'as bombas escrevendo TE VEJO', on() { drawPump(pumpTex[0], 'TE', 'VEJO'); drawPump(pumpTex[1], 'TE', 'VEJO'); }, off() { drawPump(pumpTex[0], '0,00', '0,000'); drawPump(pumpTex[1], '0,00', '0,000'); } },
-  price_sign: { lvl: 1, name: 'a placa de preços mandando você voltar pra dentro', on() { drawPrices([['GASOLINA', '0,00'], ['ETANOL', '0,00'], ['VOLTE', 'PRA'], ['DENTRO', 'JÁ']], true); }, off() { drawPrices([['GASOLINA', '6,19'], ['ETANOL', '4,29'], ['DIESEL S10', '6,02'], ['GNV', '4,99']]); } },
+  price_sign: {
+    lvl: 1, name: 'a placa de preços mandando você voltar pra dentro',
+    on() { drawPrices([['GASOLINA', '0,00'], ['ETANOL', '0,00'], ['VOLTE', 'PRA'], ['DENTRO', 'JÁ']], true); if (W.totem) W.pricePlanes.forEach((p) => { p.visible = true; }); },
+    off() { drawPrices([['GASOLINA', '6,19'], ['ETANOL', '4,29'], ['DIESEL S10', '6,02'], ['GNV', '4,99']]); if (W.totem) W.pricePlanes.forEach((p) => { p.visible = false; }); },
+  },
   red_lights: { lvl: 1, name: 'a luz da cobertura avermelhada', on() { W.canopyLights.forEach((l) => l.color.setHex(0xff6a50)); W.canopyPanels.forEach((p) => p.material.color.setRGB(2.4, 1.0, 0.8)); }, off() { W.canopyLights.forEach((l) => l.color.setHex(0xffecd2)); W.canopyPanels.forEach((p) => p.material.color.setRGB(2.2, 2.07, 1.9)); } },
   shelf_empty: { lvl: 1, name: 'a prateleira do fundo vazia', on() { W.gondolas[1].visible = false; }, off() { W.gondolas[1].visible = true; } },
   extra_pump: { lvl: 1, name: 'uma terceira bomba enferrujada no meio', on() { W.extraPump.visible = true; W.extraPump.userData.col.on = true; drawPump(pumpTex[2], '--,--', '--,---'); }, off() { W.extraPump.visible = false; W.extraPump.userData.col.on = false; } },
@@ -1076,7 +1190,7 @@ function frame(now) {
 // Cada GLB vem normalizado (altura ~1). place() escala, apoia no chão e centraliza.
 const MODELS = {};
 const gltfLoader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-const MODEL_NAMES = ['figura', 'bomba', 'orelhao', 'balcao', 'geladeira', 'cafe', 'carro', 'caminhao', 'cadeira', 'extintor', 'gondola', 'cigarros', 'freezer', 'calibrador', 'botijoes'];
+const MODEL_NAMES = ['figura', 'bomba', 'orelhao', 'balcao', 'geladeira', 'cafe', 'carro', 'caminhao', 'cadeira', 'extintor', 'gondola', 'cigarros', 'freezer', 'calibrador', 'botijoes', 'kitilha', 'totem', 'cacamba'];
 async function loadModels(onProgress) {
   let done = 0;
   await Promise.all(MODEL_NAMES.map((n) => gltfLoader.loadAsync(`models/${n}.glb`)
@@ -1195,7 +1309,8 @@ function applyModels() {
     hideProc(W.gondolaProc); W.gondolas.forEach((im) => { im.visible = false; });
     W.gondolas = [5, 8.5].map((gz) => {
       const row = new THREE.Group(); scene.add(row);
-      for (const x of [-5.25, -2.75]) place('gondola', { dims: { y: 1.6 }, x, z: gz, parent: row, fit: { x: 2.4, z: 0.9 } });
+      // o modelo tem prateleira de um lado só: duas de costas uma pra outra = gôndola de dupla face
+      for (const x of [-5.25, -2.75]) for (const s of [-1, 1]) place('gondola', { dims: { y: 1.6 }, x, z: gz + s * 0.22, ry: s > 0 ? 0 : Math.PI, parent: row, fit: { x: 2.4, z: 0.44 } });
       return row;
     });
   }
@@ -1214,6 +1329,24 @@ function applyModels() {
   if (cal) colFromBox(cal);
   const gas = place('botijoes', { dims: { y: 1.7 }, x: -10.1, z: 7.5, ry: -Math.PI / 2, fit: { x: 2.0, z: 0.9 } });
   if (gas) colFromBox(gas);
+  // kit de ilha (lixeira, porta-papel e balde) na ponta de cada ilha
+  for (const g of W.pumps) if (place('kitilha', { dims: { y: 1.25 }, y: 0.18, z: 2.75, ry: Math.PI / 2, parent: g, fit: { x: 1.2, z: 0.6 } })) {}
+  // totem de preços: o modelo no lugar do poste; a placa de texto (anomalia) só aparece por cima dos LEDs na anomalia
+  // o modelo é atarracado: esticado pra 6 m de altura e 2,4 m de largura, como os totens de beira de estrada
+  W.totem = place('totem', { dims: { y: 6, x: 2.4, z: 1.4 }, x: -20, z: -27, ry: 0 });
+  if (W.totem) {
+    // totem é iluminado por dentro: a própria textura vira brilho (estrela e LEDs acendem à noite)
+    W.totem.traverse((o) => { if (o.isMesh && o.material.map) { o.material = o.material.clone(); o.material.emissive = new THREE.Color(0xffffff); o.material.emissiveMap = o.material.map; o.material.emissiveIntensity = 0.55; } });
+    W.priceProc.forEach((o) => { o.visible = false; if (o.userData.col) o.userData.col.on = false; });
+    // a placa de texto da anomalia cobre a área dos LEDs (de 1,7 m a 4,5 m)
+    W.pricePlanes.forEach((p, i) => { p.visible = false; p.scale.set(0.68, 0.97, 1); p.position.set(-20, 3.1, -27 + (i ? 0.73 : -0.73)); });
+    colFromBox(W.totem);
+  }
+  // caçamba de lixo nos fundos da loja e pilha de pneus perto do calibrador
+  const cac = place('cacamba', { dims: { y: 1.5 }, x: 3.5, z: 13.7, fit: { x: 2.6, z: 1.6 } });
+  if (cac) colFromBox(cac);
+  const pn = place('pneus', { dims: { y: 1.0 }, x: 9.9, z: -3.2, ry: 0.6 });
+  if (pn) colFromBox(pn);
   // cadeiras de plástico na frente da loja e extintores
   for (const [x, z, ry] of [[3.3, -1.4, 0.5], [4.5, -1.7, -0.35], [-10.6, 3.2, 2.6]]) if (place('cadeira', { dims: { y: 0.85 }, x, z, ry })) solid(x - 0.3, z - 0.3, x + 0.3, z + 0.3);
   place('extintor', { dims: { y: 0.6 }, x: -8.75, y: 0.3, z: 0.9, ry: Math.PI / 2 });

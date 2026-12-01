@@ -193,7 +193,7 @@ async function gerar(nomes, refazer) {
 }
 
 // itens vistos de perto ficam com textura 2048; o resto, 1024 (o jogo inteiro precisa abrir rápido)
-const PERTO = ['balcao', 'bomba', 'cafe', 'cigarros', 'figura', 'freezer', 'geladeira', 'gondola', 'orelhao'];
+const PERTO = ['balcao', 'bomba', 'cafe', 'cigarros', 'figura', 'freezer', 'geladeira', 'gondola', 'orelhao', 'kitilha'];
 async function otimizar() {
   const { readdir } = await import('node:fs/promises');
   const nomes = (await readdir(RAW)).filter((f) => f.endsWith('.glb')).map((f) => f.slice(0, -4));
