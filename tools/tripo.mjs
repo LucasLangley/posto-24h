@@ -192,14 +192,17 @@ async function gerar(nomes, refazer) {
   else console.log('\nTudo gerado. Próximo passo: node tools/tripo.mjs otimizar');
 }
 
+// itens vistos de perto ficam com textura 2048; o resto, 1024 (o jogo inteiro precisa abrir rápido)
+const PERTO = ['balcao', 'bomba', 'cafe', 'cigarros', 'figura', 'freezer', 'geladeira', 'gondola', 'orelhao'];
 async function otimizar() {
-  const nomes = Object.keys(ASSETS).filter((n) => true);
+  const { readdir } = await import('node:fs/promises');
+  const nomes = (await readdir(RAW)).filter((f) => f.endsWith('.glb')).map((f) => f.slice(0, -4));
   let feitos = 0;
   for (const n of nomes) {
     const src = join(RAW, `${n}.glb`), dst = join(OUT, `${n}.glb`);
-    if (!(await existe(src))) continue;
-    console.log(`otimizando ${n}…`);
-    const r = spawnSync('npx', ['--yes', '@gltf-transform/cli', 'optimize', src, dst, '--compress', 'meshopt', '--texture-compress', 'webp', '--texture-size', '1024'], { stdio: 'inherit', shell: process.platform === 'win32' });
+    const tam = PERTO.includes(n) ? '2048' : '1024';
+    console.log(`otimizando ${n} (textura ${tam})…`);
+    const r = spawnSync('npx', ['--yes', '@gltf-transform/cli', 'optimize', src, dst, '--compress', 'meshopt', '--texture-compress', 'webp', '--texture-size', tam], { stdio: 'inherit', shell: process.platform === 'win32' });
     if (r.status !== 0) { console.error(`falhou em ${n}`); process.exitCode = 1; } else feitos++;
   }
   console.log(feitos ? `${feitos} modelo(s) prontos pro jogo em models/` : 'Nenhum GLB em models/raw/ ainda. Rode "gerar" antes.');

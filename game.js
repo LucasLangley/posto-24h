@@ -23,6 +23,7 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.1;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap; // no r182+ o PCF já é suave
+renderer.shadowMap.autoUpdate = false; // a sombra (só da lanterna) é recalculada só com a lanterna ligada
 $('app').appendChild(renderer.domElement);
 
 const NIGHT = new THREE.Color(0x020306), DAWN = new THREE.Color(0x7d8aa6);
@@ -230,14 +231,16 @@ plane(18.2, 0.6, new THREE.MeshBasicMaterial({ map: fascia, color: 0x9a9a9a }), 
 // luzes de dentro
 W.storePanels = [];
 for (const [x, z] of [[-5, 4], [-5, 8.5], [1, 4], [1, 8.5], [5.5, 3.6]]) W.storePanels.push(box(1.3, 0.04, 0.45, glow(0xe8f6ff, 1.6), x, 3.33, z));
-W.storeLights = [[-4, 6], [2.5, 6.5], [5.5, 3.6]].map(([x, z]) => { const l = new THREE.PointLight(0xdcefff, 24, 18, 1.6); l.position.set(x, 3.0, z); scene.add(l); return l; });
+// uma luz embaixo de cada luminária (mesma ordem de W.storePanels; a 4 é a do caixa)
+// três luzes: cada uma no meio do seu par de luminárias (0: panels 0-1, 1: panels 2-3, 2: a do caixa)
+W.storeLights = [[-5, 6.25], [1, 6.25], [5.5, 3.6]].map(([x, z]) => { const l = new THREE.PointLight(0xdcefff, 20, 16, 1.6); l.position.set(x, 3.05, z); scene.add(l); return l; });
 // gôndolas
 const PAL = [0xc0392b, 0xe67e22, 0xf1c40f, 0x27ae60, 0x2980b9, 0x8e44ad, 0xecf0f1, 0x16a085, 0xd35400, 0x7f8c8d];
-W.gondolas = [];
+W.gondolas = []; W.gondolaProc = [];
 for (const gz of [5, 8.5]) {
-  box(5, 1.55, 0.3, M.shelf, -4, 0.78, gz, scene, true);
+  W.gondolaProc.push(box(5, 1.55, 0.3, M.shelf, -4, 0.78, gz, scene, true));
   solid(-6.5, gz - 0.45, -1.5, gz + 0.45);
-  for (const y of [0.12, 0.55, 0.98, 1.41]) box(5, 0.03, 0.85, M.shelf, -4, y, gz);
+  for (const y of [0.12, 0.55, 0.98, 1.41]) W.gondolaProc.push(box(5, 0.03, 0.85, M.shelf, -4, y, gz));
   const n = 22 * 3 * 2, im = new THREE.InstancedMesh(new THREE.BoxGeometry(0.17, 0.26, 0.15), std({ roughness: 0.5 }), n);
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), p = new THREE.Vector3(); let k = 0;
   for (const side of [-1, 1]) for (const y of [0.12, 0.55, 0.98]) for (let i = 0; i < 22; i++) {
@@ -254,7 +257,7 @@ const fridgeTex = label(512, 192, (g, w, h) => {
   g.fillStyle = '#334'; for (let i = 1; i < 4; i++) g.fillRect(i * w / 4 - 2, 0, 4, h);
 });
 W.fridgeProc.push(plane(6, 2, new THREE.MeshBasicMaterial({ map: fridgeTex, color: 0x8899aa }), -5, 1.2, 11.16, Math.PI));
-const fl = new THREE.PointLight(0x9fd8ff, 2.5, 5, 2); fl.position.set(-5, 1.2, 10.6); scene.add(fl);
+
 // café
 box(1, 0.9, 0.6, M.wood, 2.5, 0.45, 11.6, scene, true);
 W.coffeeProc = box(0.5, 0.7, 0.45, M.dark, 2.5, 1.25, 11.6);
@@ -281,7 +284,7 @@ const monMat = new THREE.ShaderMaterial({
       if(vUv.x<.3 && vUv.y>.9) g+= step(.5,fract(time*.5))*.0;
       gl_FragColor=vec4(g*.78,g,g*.84,1.); }`,
 });
-box(0.6, 0.46, 0.35, M.dark, 6.1, 1.27, 2.4);
+W.monBox = box(0.6, 0.46, 0.35, M.dark, 6.1, 1.27, 2.4);
 const mon = plane(0.5, 0.37, monMat, 6.1, 1.27, 2.58);
 mon.layers.set(3);
 const camLbl = label(128, 32, (g) => { g.fillStyle = '#cfe'; g.font = 'bold 18px Courier New'; g.fillText('CAM 01 ●REC', 4, 22); });
@@ -320,7 +323,7 @@ plane(0.8, 1.1, std({ map: posterTex, roughness: 0.9 }), 8.88, 1.65, 6.9, -Math.
 // TV velha no canto
 box(0.7, 0.55, 0.5, M.dark, -8.55, 2.65, 1.4);
 W.tv = plane(0.58, 0.44, new THREE.MeshBasicMaterial({ map: tvTex, color: 0xaaaaaa }), -8.19, 2.65, 1.4, Math.PI / 2);
-const tvLight = new THREE.PointLight(0xaabbcc, 0.8, 4, 2); tvLight.position.set(-7.8, 2.6, 1.4); scene.add(tvLight);
+
 
 // ---- cobertura das bombas
 for (const x of [-4.5, 4.5]) for (const z of [-9.4, -16.6]) {
@@ -331,8 +334,8 @@ const fasciaP = label(1024, 64, (g, w, h) => { g.fillStyle = '#a3241c'; g.fillRe
 const fMat = new THREE.MeshBasicMaterial({ map: fasciaP, color: 0xbbbbbb });
 plane(22, 0.7, fMat, 0, 5.35, -20.01, Math.PI); plane(22, 0.7, fMat, 0, 5.35, -5.99);
 W.canopyPanels = [];
-for (const x of [-7, 0, 7]) for (const z of [-10, -16]) W.canopyPanels.push(plane(2.4, 0.8, glow(0xfff2dc, 2.2), x, 4.99, z, 0, Math.PI / 2));
-W.canopyLights = [-6, 0, 6].map((x) => { const l = new THREE.PointLight(0xffecd2, 26, 24, 1.7); l.position.set(x, 4.6, -13); scene.add(l); return l; });
+for (const x of [-7, 0, 7]) for (const z of [-12, -14]) W.canopyPanels.push(plane(2.6, 0.9, glow(0xfff2dc, 2.2), x, 4.99, z, 0, Math.PI / 2));
+W.canopyLights = [-7, 0, 7].map((x) => { const l = new THREE.PointLight(0xffecd2, 26, 24, 1.7); l.position.set(x, 4.6, -13); scene.add(l); return l; });
 // ilhas e bombas
 function makePump(x, tex, rusty) {
   const g = new THREE.Group(); g.position.set(x, 0, -13); scene.add(g);
@@ -630,7 +633,7 @@ const sfx = {
   heart(v) { if (!actx) return; const t = actx.currentTime; for (const o of [0, 0.16]) osc('sine', 52, env(master, t + o, 0.005, v, 0.13), t + o, 0.16, 38); },
   whisper(p) { if (!actx) return; const t = actx.currentTime; for (let i = 0; i < 8; i++) { const f = filter('bandpass', rnd(1800, 4200), 4); f.connect(env(p, t + i * 0.18, 0.03, 0.18, 0.12)); nz(f, t + i * 0.18, 0.2); } },
   pass(p) { if (playBuf('caminhao', p, { vol: 1.4 })) return; if (!actx) return; const t = actx.currentTime; const f = filter('lowpass', 700); f.connect(env(p, t, 2.5, 0.9, 3)); nz(f, t, 5.6); osc('sawtooth', 48, env(p, t, 2.5, 0.25, 3), t, 5.6); },
-  creak() { if (playBuf('rangido', pan(P.x + rnd(-8, 8), 2, P.z + rnd(-8, 8), 3), { vol: 0.5, rate: rnd(0.7, 1) })) return; if (!actx) return; const t = actx.currentTime; const f = filter('bandpass', 400, 8); f.connect(env(master, t, 0.3, 0.12, 0.8)); osc('sawtooth', rnd(70, 110), f, t, 1.2, rnd(60, 90)); },
+  creak() { if (!actx) return; if (playBuf('rangido', pan(P.x + rnd(-8, 8), 2, P.z + rnd(-8, 8), 3), { vol: 0.5, rate: rnd(0.7, 1) })) return; if (!actx) return; const t = actx.currentTime; const f = filter('bandpass', 400, 8); f.connect(env(master, t, 0.3, 0.12, 0.8)); osc('sawtooth', rnd(70, 110), f, t, 1.2, rnd(60, 90)); },
 };
 function onStep(run) {
   sfx.step(master, run ? 0.14 : 0.09);
@@ -996,11 +999,15 @@ function update(dt, time) {
     else if (W.wasBlackout) (G.anom === 'red_lights' ? ANOM.red_lights.on() : ANOM.red_lights.off());
     W.wasBlackout = W.blackout;
   }
-  const off = W.storeOff || W.blackout, flick = Math.random() < 0.012 ? 0.2 : 1;
-  W.storeLights.forEach((l, i) => { l.intensity = off ? (i === 2 && Math.random() < 0.3 ? 10 : 0) : 24 * (i === 1 ? flick : 1); });
-  W.storePanels.forEach((p, i) => { const k = off ? (i === 4 && W.storeLights[2].intensity > 0 ? 1 : 0.04) : i === 1 || i === 3 ? flick : 1; p.material.color.setRGB(2.2 * k, 2.3 * k, 2.35 * k); });
+  W.truckHL.forEach((h) => { h.visible = G.anom === 'truck_lights'; });
+  // fluorescente velha: de tempos em tempos uma delas oscila por meio segundo (antes piscava 1 quadro, parecia travada)
+  W.flickT = (W.flickT ?? 8) - dt; if (W.flickT < -0.5) W.flickT = rnd(6, 14);
+  const off = W.storeOff || W.blackout, flick = W.flickT < 0 ? 0.35 + 0.65 * Math.abs(Math.sin(time * 37)) : 1;
+  W.storeLights.forEach((l, i) => { l.intensity = off ? (i === 2 && Math.random() < 0.3 ? 12 : 0) : 20 * (i === 1 ? flick : 1); });
+  W.storePanels.forEach((p, i) => { const k = off ? (i === 4 && W.storeLights[2].intensity > 0 ? 1 : 0.04) : i === 2 || i === 3 ? flick : 1; p.material.color.setRGB(2.2 * k, 2.3 * k, 2.35 * k); });
   if (amb.hum) amb.hum.gain.value = (SND.hum ? 0.5 : 0.035) * (off ? 0.1 : 1);
   flash.intensity = flashOn ? (Math.random() < 0.01 ? 4 : 28) : 0;
+  if (flashOn) renderer.shadowMap.needsUpdate = true;
 
   // TV: estática (às vezes um rosto)
   if (++tvFrame % 3 === 0) {
@@ -1041,12 +1048,25 @@ function update(dt, time) {
   selfCam.position.set(P.x, 0, P.z); selfCam.rotation.y = Math.atan2(fwd.x, fwd.z);
   updateListener();
 }
+// resolução automática: se o computador não segura ~45 fps durante o jogo, baixa um pouco a resolução interna
+const PR_MAX = Math.min(devicePixelRatio, 1.5), PR_MIN = Math.min(0.6, PR_MAX);
+let pr = PR_MAX, perfT = 0, perfN = 0;
+function adaptResolution(rawDt) {
+  if (G.state !== 'play' || document.hidden || rawDt > 0.25) { perfT = perfN = 0; return; } // aba em segundo plano não conta
+  perfT += rawDt; perfN++;
+  if (perfT < 2.5) return;
+  const fps = perfN / perfT; perfT = perfN = 0;
+  const alvo = fps < 45 ? Math.max(PR_MIN, pr - 0.15) : fps > 58 ? Math.min(PR_MAX, pr + 0.1) : pr;
+  if (Math.abs(alvo - pr) > 0.01) { pr = alvo; renderer.setPixelRatio(pr); composer.setPixelRatio(pr); }
+}
 function frame(now) {
   requestAnimationFrame(frame);
-  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  const rawDt = (now - last) / 1000;
+  const dt = Math.min(0.05, rawDt); last = now;
+  adaptResolution(rawDt);
   update(dt, now / 1000);
   // CFTV a cada 2 quadros, só quando você está perto do monitor
-  if (G.state !== 'title' && ++cctvFrame % 2 === 0 && Math.hypot(P.x - 6.1, P.z - 2.6) < 9) {
+  if (G.state !== 'title' && ++cctvFrame % 3 === 0 && Math.hypot(P.x - 6.1, P.z - 2.6) < 9) {
     renderer.setRenderTarget(cctvRT); renderer.render(scene, cctvCam); renderer.setRenderTarget(null);
   }
   composer.render();
@@ -1056,7 +1076,7 @@ function frame(now) {
 // Cada GLB vem normalizado (altura ~1). place() escala, apoia no chão e centraliza.
 const MODELS = {};
 const gltfLoader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-const MODEL_NAMES = ['figura', 'bomba', 'orelhao', 'balcao', 'geladeira', 'cafe', 'carro', 'caminhao', 'cadeira', 'extintor'];
+const MODEL_NAMES = ['figura', 'bomba', 'orelhao', 'balcao', 'geladeira', 'cafe', 'carro', 'caminhao', 'cadeira', 'extintor', 'gondola', 'cigarros', 'freezer', 'calibrador', 'botijoes'];
 async function loadModels(onProgress) {
   let done = 0;
   await Promise.all(MODEL_NAMES.map((n) => gltfLoader.loadAsync(`models/${n}.glb`)
@@ -1065,16 +1085,27 @@ async function loadModels(onProgress) {
     .finally(() => onProgress?.(++done / MODEL_NAMES.length))));
 }
 // dims: tamanho alvo em metros nos eixos do próprio modelo; eixo omitido acompanha a média dos outros
-function place(name, { dims, x = 0, y = 0, z = 0, ry = 0, parent = scene, layer = 0 }) {
+// fit: espaço disponível {x, z} (antes de ry). Se o lado comprido do modelo estiver no eixo errado, gira 90°;
+// se não couber, reduz por igual. Assim nada atravessa parede nem sobra flutuando.
+function place(name, { dims, x = 0, y = 0, z = 0, ry = 0, parent = scene, layer = 0, fit }) {
   const src = MODELS[name]; if (!src) return null;
   const m = src.clone(true);
-  const box = new THREE.Box3().setFromObject(m), size = box.getSize(new THREE.Vector3()), c = box.getCenter(new THREE.Vector3());
+  const inner = new THREE.Group(); inner.add(m);
+  const measure = () => { inner.updateMatrixWorld(true); return new THREE.Box3().setFromObject(m); };
+  let box = measure(), size = box.getSize(new THREE.Vector3());
+  if (fit?.x && fit?.z && (size.x < size.z) !== (fit.x < fit.z)) { m.rotation.y = Math.PI / 2; box = measure(); size = box.getSize(new THREE.Vector3()); }
+  const c = box.getCenter(new THREE.Vector3());
   const ks = {}; for (const a of ['x', 'y', 'z']) if (dims[a]) ks[a] = dims[a] / size[a];
   const vals = Object.values(ks), avg = vals.reduce((s, v) => s + v, 0) / vals.length;
   const k = { x: ks.x ?? avg, y: ks.y ?? avg, z: ks.z ?? avg };
-  m.scale.set(k.x, k.y, k.z);
-  m.position.set(-c.x * k.x, -box.min.y * k.y, -c.z * k.z);
-  const w = new THREE.Group(); w.add(m); w.position.set(x, y, z); w.rotation.y = ry; parent.add(w);
+  if (fit) {
+    const s = Math.min(1, fit.x ? fit.x / (size.x * k.x) : 1, fit.z ? fit.z / (size.z * k.z) : 1);
+    k.x *= s; k.y *= s; k.z *= s;
+  }
+  inner.scale.set(k.x, k.y, k.z);
+  inner.position.set(-c.x * k.x, -box.min.y * k.y, -c.z * k.z);
+  const w = new THREE.Group(); w.add(inner); w.position.set(x, y, z); w.rotation.y = ry; parent.add(w);
+  (W.placed ||= []).push({ name, w });
   w.traverse((o) => { o.layers.set(layer); if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
   return w;
 }
@@ -1093,7 +1124,7 @@ async function pbrInto(mat, id, rx, ry, { roughness = 1, normal = 1 } = {}) {
 async function loadTextures() {
   await Promise.all([
     pbrInto(M.concrete, 'garage_floor', 15, 7.5, { roughness: 0.95 }),
-    pbrInto(M.tile, 'worn_tile_floor', 9, 6, { roughness: 0.8 }),
+    pbrInto(M.tile, 'worn_tile_floor', 9, 6, { roughness: 0.8 }).then(() => { M.tile.roughnessMap = null; M.tile.roughness = 0.82; M.tile.needsUpdate = true; }), // sem o mapa: um azulejo liso virava um quadrado brilhando
     pbrInto(M.wall, 'worn_plaster_wall', 3, 1, { normal: 0.8 }),
     pbrInto(M.asphalt, 'worn_asphalt', 100, 2, { roughness: 0.75 }), // um pouco mais liso: parece úmido na luz
   ]);
@@ -1106,6 +1137,16 @@ async function loadTextures() {
     for (const z of [-30.45, -38.55]) W.roadLines.push(plane(500, 0.12, lineMat(null, 0xbdb9ad), 0, 0.012, z, 0, -Math.PI / 2));
   }
 }
+// altura da primeira superfície embaixo de (x, z), olhando só os objetos dados
+const downRay = new THREE.Raycaster();
+function surfaceY(x, z, targets) {
+  scene.updateMatrixWorld(true);
+  downRay.set(new THREE.Vector3(x, 8, z), new THREE.Vector3(0, -1, 0));
+  const hit = downRay.intersectObjects(targets, true).find((i) => i.object.isMesh && i.object.visible);
+  return hit ? hit.point.y : null;
+}
+// colisão pela caixa real do modelo no mundo
+function colFromBox(o, pad = 0) { scene.updateMatrixWorld(true); const b = new THREE.Box3().setFromObject(o); return solid(b.min.x - pad, b.min.z - pad, b.max.x + pad, b.max.z + pad); }
 const hideProc = (objs) => objs.forEach((o) => { o.visible = false; });
 function applyModels() {
   // bombas: o modelo no lugar do corpo; o visor de texto (anomalias) fica por cima
@@ -1118,7 +1159,16 @@ function applyModels() {
   // balcão: dois módulos lado a lado, no comprimento do balcão antigo
   if (MODELS.balcao) {
     hideProc(W.counterProc);
-    for (const x of [4.15, 6.45]) place('balcao', { dims: { z: 2.3, y: 1.0, x: 0.8 }, x, z: 2.4, ry: Math.PI / 2 });
+    const mods = [4.15, 6.45].map((x) => place('balcao', { dims: { z: 2.3, y: 1.0, x: 0.8 }, x, z: 2.4, ry: Math.PI / 2 }));
+    // a altura de 1 m inclui a caixa registradora; o tampo fica mais baixo. Mede o tampo e reescala pra 0,98 m.
+    const tampo = () => { const hs = []; for (let x = 3.2; x <= 7.4; x += 0.15) for (const z of [2.25, 2.55]) { const h = surfaceY(x, z, mods); if (h !== null) hs.push(h); } hs.sort((a, b) => a - b); return hs[Math.floor(hs.length * 0.3)]; };
+    const t0 = tampo();
+    if (t0) mods.forEach((m) => { m.scale.y *= 0.98 / t0; });
+    const top = tampo() ?? 1.02;
+    // apoia no tampo tudo que estava em cima do balcão antigo (que tinha 1,02 m)
+    const dy = top - 1.02;
+    for (const o of [phone, W.monBox, mon, camLblM]) o.position.y += dy;
+    W.noteY = top + 0.006; W.note.position.y = W.noteY;
   }
   // geladeiras no fundo, viradas pra dentro da loja
   if (MODELS.geladeira) {
@@ -1136,9 +1186,34 @@ function applyModels() {
   // caminhão: modelo + os faróis da anomalia
   if (MODELS.caminhao) {
     W.truck.children.forEach((o) => { if (o.isMesh && !W.truckHL.includes(o)) o.visible = false; });
-    W.truckHL.forEach((h) => { h.position.x = -6.02; });
+    W.truckHL.forEach((h) => { h.position.x = -5.7; h.scale.set(1, 0.9, 0.8); });
     place('caminhao', { dims: { z: 9, y: 3.5, x: 2.5 }, x: -1.5, parent: W.truck, ry: -Math.PI / 2 });
   }
+  // gôndolas de verdade: duas por corredor, 1,6 m (o Sebrae fala em no máximo 1,9 m). A anomalia da prateleira vazia
+  // esconde o corredor do fundo inteiro.
+  if (MODELS.gondola) {
+    hideProc(W.gondolaProc); W.gondolas.forEach((im) => { im.visible = false; });
+    W.gondolas = [5, 8.5].map((gz) => {
+      const row = new THREE.Group(); scene.add(row);
+      for (const x of [-5.25, -2.75]) place('gondola', { dims: { y: 1.6 }, x, z: gz, parent: row, fit: { x: 2.4, z: 0.9 } });
+      return row;
+    });
+  }
+  // atrás do caixa: o expositor de cigarros, de frente pro balcão (Anvisa: expositor interno, sem luz própria)
+  const cig = place('cigarros', { dims: { y: 1.9 }, x: 5.4, z: 5.35, ry: Math.PI, fit: { x: 2.4, z: 0.45 } });
+  if (cig) {
+    colFromBox(cig);
+    // a parede de trás do caixa, onde o expositor fica encostado (sem ela ele parecia solto no meio da loja)
+    box(4.6, 2.4, 0.15, M.wall, 5.3, 1.2, 5.7, scene, true);
+  }
+  // freezer de sorvete encostado na parede da esquerda, perto da porta
+  const frz = place('freezer', { dims: { y: 0.9 }, x: -8.2, z: 3.2, ry: Math.PI / 2, fit: { x: 1.6, z: 0.75 } });
+  if (frz) colFromBox(frz);
+  // pista: calibrador de pneus no canto da cobertura e gaiola de botijões na parede lateral da loja
+  const cal = place('calibrador', { dims: { y: 1.5 }, x: 10.6, z: -6.5, ry: -Math.PI / 2 });
+  if (cal) colFromBox(cal);
+  const gas = place('botijoes', { dims: { y: 1.7 }, x: -10.1, z: 7.5, ry: -Math.PI / 2, fit: { x: 2.0, z: 0.9 } });
+  if (gas) colFromBox(gas);
   // cadeiras de plástico na frente da loja e extintores
   for (const [x, z, ry] of [[3.3, -1.4, 0.5], [4.5, -1.7, -0.35], [-10.6, 3.2, 2.6]]) if (place('cadeira', { dims: { y: 0.85 }, x, z, ry })) solid(x - 0.3, z - 0.3, x + 0.3, z + 0.3);
   place('extintor', { dims: { y: 0.6 }, x: -8.75, y: 0.3, z: 0.9, ry: Math.PI / 2 });
@@ -1164,6 +1239,19 @@ $('found').textContent = foundCount() ? `anomalias descobertas: ${foundCount()}/
 if (matchMedia('(pointer: coarse)').matches && !matchMedia('(pointer: fine)').matches) { $('mobile').style.display = 'block'; }
 await Promise.all([loadModels((p) => { $('loading').textContent = `CARREGANDO O POSTO… ${Math.round(p * 100)}%`; }), loadTextures(), fetchSounds()]);
 applyModels();
+// pré-compila todos os shaders e sobe todas as texturas agora, no carregamento.
+// Sem isso, cada objeto visto pela primeira vez (ao virar 180°/360°) travava um instante.
+{
+  const hidden = [];
+  scene.traverse((o) => { if (!o.visible) { hidden.push(o); o.visible = true; } });
+  scene.traverse((o) => {
+    for (const m of o.material ? [].concat(o.material) : []) for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap', 'aoMap', 'alphaMap']) if (m[k]?.isTexture) renderer.initTexture(m[k]);
+  });
+  camera.layers.enable(2);
+  try { await renderer.compileAsync(scene, camera); } catch { renderer.compile(scene, camera); }
+  camera.layers.disable(2);
+  hidden.forEach((o) => { o.visible = false; });
+}
 fade(0);
 $('loading').remove();
 show('title');
@@ -1171,6 +1259,14 @@ requestAnimationFrame(frame);
 
 // ganchos de teste
 window.__posto = { G, ANOM, P, W, SND, dawn,
+  // caixa de cada objeto no mundo (min/max em metros), pra achar o que flutua ou atravessa
+  boxes(extra = {}) {
+    const r = (v) => v.toArray().map((n) => +n.toFixed(2));
+    const out = (W.placed || []).map(({ name, w }) => { const b = new THREE.Box3().setFromObject(w); return { name, min: r(b.min), max: r(b.max) }; });
+    for (const [k, o] of Object.entries(extra)) { const b = new THREE.Box3().setFromObject(o); out.push({ name: k, min: r(b.min), max: r(b.max) }); }
+    return out;
+  },
+  objs: { phone, punch, mon, ore, truckHL: () => W.truckHL, storeLights: () => W.storeLights.map((l) => l.position.toArray()) },
   // renderiza um quadro em w×h e devolve um canvas 2D (usado pra gerar a capa)
   shot(w, h) {
     const ow = innerWidth, oh = innerHeight;
