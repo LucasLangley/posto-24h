@@ -1,0 +1,4 @@
+# originais pesados (os arquivos otimizados ficam em models/ e sounds/)
+models/raw/
+sounds/raw/
+node_modules/

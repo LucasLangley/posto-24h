@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>POSTO 24H</title>
+<meta name="description" content="Plantão da madrugada num posto de beira de estrada. Se alguma coisa mudou, ligue pra central.">
+<!-- VibeJam: troque SEU_ID pelo ID de "Meus jogos" e descomente -->
+<!-- <script src="https://vibejam.dev/sdk/v1/vibejam.js" data-game="SEU_ID" defer></script> -->
+<script type="importmap">
+{ "imports": {
+  "three": "https://unpkg.com/three@0.187.0/build/three.module.js",
+  "three/addons/": "https://unpkg.com/three@0.187.0/examples/jsm/"
+} }
+</script>
+<style>
+  * { box-sizing:border-box; margin:0; padding:0; }
+  html,body { width:100%; height:100%; overflow:hidden; background:#000; color:#d9d4c7;
+    font-family: "Courier New", ui-monospace, monospace; user-select:none; -webkit-user-select:none; }
+  #app canvas { display:block; }
+  .screen { position:fixed; inset:0; display:none; align-items:center; justify-content:center; flex-direction:column; gap:22px; z-index:10; }
+  .screen.on { display:flex; }
+  #title { background: radial-gradient(ellipse at 50% 40%, rgba(20,16,10,.55), rgba(0,0,0,.96)); }
+  #title h1 { font-size:clamp(48px,9vw,110px); letter-spacing:.06em; color:#e9e2d0; font-weight:700;
+    text-shadow: 0 0 18px rgba(255,170,80,.35); }
+  #title h1 em { font-style:normal; color:#c7372b; text-shadow: 0 0 24px rgba(220,40,30,.7); }
+  .note { background:#e8dfc6; color:#2a241a; width:min(460px,90vw); padding:26px 30px 22px; transform:rotate(-1.2deg);
+    box-shadow: 0 12px 40px rgba(0,0,0,.8); font-family: "Segoe Print","Bradley Hand","Comic Sans MS",cursive; font-size:15px; line-height:1.55;
+    background-image: repeating-linear-gradient(0deg, transparent 0 23px, rgba(70,90,140,.18) 23px 24px); }
+  .note h2 { font-size:17px; margin-bottom:8px; text-decoration:underline; }
+  .note ol { padding-left:20px; }
+  .note .sig { text-align:right; margin-top:8px; }
+  button.go { font: inherit; font-size:17px; letter-spacing:.2em; padding:12px 30px; background:transparent; color:#e9e2d0;
+    border:1px solid #6b6152; cursor:pointer; }
+  button.go:hover { background:#e9e2d0; color:#000; }
+  .small { font-size:12px; color:#7d7566; letter-spacing:.08em; text-align:center; line-height:1.7; }
+  #loading { position:fixed; inset:0; display:flex; align-items:center; justify-content:center; color:#6b6152; letter-spacing:.3em; font-size:13px; z-index:20; background:#000; }
+
+  #hud { position:fixed; inset:0; pointer-events:none; display:none; z-index:5; }
+  #hud.on { display:block; }
+  #dot { position:absolute; left:50%; top:50%; width:4px; height:4px; margin:-2px; border-radius:50%; background:rgba(230,220,200,.55); }
+  #dot.hot { width:8px; height:8px; margin:-4px; background:rgba(255,230,170,.9); }
+  #prompt { position:absolute; left:0; right:0; top:calc(50% + 28px); text-align:center; font-size:15px; color:#efe6cf;
+    text-shadow:0 0 6px #000, 0 0 2px #000; }
+  #info { position:absolute; left:22px; bottom:20px; font-size:13px; color:rgba(220,210,190,.55); line-height:1.7; }
+  #info b { color:rgba(240,230,210,.8); font-weight:400; }
+  #say { position:absolute; left:0; right:0; bottom:70px; text-align:center; font-size:16px; color:#efe6cf; opacity:0; transition:opacity .5s;
+    text-shadow:0 0 8px #000; padding:0 20px; }
+  #say.on { opacity:1; }
+  #fade { position:fixed; inset:0; background:#000; opacity:1; pointer-events:none; transition: opacity .7s; z-index:8; }
+  #big { position:fixed; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:16px; pointer-events:none; z-index:9;
+    opacity:0; transition:opacity .4s; text-align:center; padding:20px; }
+  #big.on { opacity:1; }
+  #big .t { font-size:clamp(60px,12vw,130px); letter-spacing:.08em; color:#e9e2d0; font-family: "Courier New", monospace; }
+  #big .t.red { color:#c7372b; text-shadow:0 0 30px rgba(220,40,30,.6); }
+  #big .s { font-size:17px; color:#b8ae99; max-width:620px; line-height:1.6; }
+  #pause { background:rgba(0,0,0,.82); }
+  #end { background:radial-gradient(ellipse at 50% 30%, rgba(60,50,40,.35), rgba(0,0,0,.94)); text-align:center; }
+  #end .t { font-size:48px; color:#e9e2d0; }
+  #end .stats { font-size:16px; line-height:2; color:#c9bfa9; }
+  #mobile { display:none; font-size:13px; color:#c7372b; max-width:420px; text-align:center; }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="loading">CARREGANDO O POSTO…</div>
+
+<div id="hud">
+  <div id="dot"></div>
+  <div id="prompt"></div>
+  <div id="say"></div>
+  <div id="info"></div>
+</div>
+
+<div id="fade"></div>
+<div id="big"><div class="t" id="bigt"></div><div class="s" id="bigs"></div></div>
+
+<div id="title" class="screen">
+  <h1>POSTO <em>24H</em></h1>
+  <div class="note">
+    <h2>Pro rapaz novo do turno da noite</h2>
+    <ol>
+      <li>Toda hora, faça a ronda: as bombas e o banheiro.</li>
+      <li>Se tudo estiver igual a sempre, bata o ponto.</li>
+      <li>Se <u>qualquer coisa</u> estiver diferente, ligue pra central no telefone vermelho.</li>
+      <li>Não converse com ninguém depois da meia-noite.</li>
+      <li>Não atenda o orelhão.</li>
+    </ol>
+    <div>Aguenta até as 6h que eu chego.</div>
+    <div class="sig">— Seu Antônio</div>
+  </div>
+  <button class="go" id="start">COMEÇAR O TURNO</button>
+  <div class="small">WASD andar · SHIFT correr · MOUSE olhar · E usar · F lanterna<br>use fone de ouvido · jogue no escuro</div>
+  <div class="small" id="found"></div>
+  <div id="mobile">Este jogo precisa de teclado e mouse. Abra no computador.</div>
+</div>
+
+<div id="pause" class="screen">
+  <div style="font-size:30px;letter-spacing:.2em">PAUSA</div>
+  <button class="go" id="resume">VOLTAR AO TURNO</button>
+</div>
+
+<div id="end" class="screen">
+  <div class="t" id="endt">06:00</div>
+  <div class="stats" id="estats"></div>
+  <button class="go" id="again">OUTRO TURNO</button>
+</div>
+
+<script type="module" src="./game.js"></script>
+</body>
+</html>
