@@ -20,3 +20,5 @@ Texto pronto para a descrição da VibeJam (regras: assets livres permitidos, co
 - "static varied soft good for TV white noise" por kyles
 
 Links de cada som: `sounds/creditos.txt`. O resto do som (grito, coração, drone, sinais) é sintetizado no próprio jogo.
+
+**Vozes:** geradas pelo autor no ElevenLabs (plano Starter, uso comercial), modelo eleven_v4.

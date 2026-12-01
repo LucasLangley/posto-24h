@@ -20,7 +20,9 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = join(ROOT, 'sounds', 'voz'), RAW = join(OUT, 'raw');
 const { CENTRAL, FALAS } = await import(pathToFileURL(join(ROOT, 'historia.js')).href);
 const API = 'https://api.elevenlabs.io/v1';
-const MODEL = process.env.ELEVEN_MODEL || 'eleven_multilingual_v2';
+const MODEL = process.env.ELEVEN_MODEL || 'eleven_v4';
+// vozes que são personagens de outro projeto (Casamy) e não entram no jogo
+const RESERVADAS = (process.env.VOZES_RESERVADAS || 'RGymW84CSmfVugnA5tvA,WFSxKvz27RguNRD3Phoq').split(',');
 
 // papel de cada fala, ajuste de voz e filtro do ffmpeg
 const PAPEIS = {
@@ -55,7 +57,7 @@ function escolher(vozes, papel) {
   if (env) return vozes.find((v) => v.voice_id === env) ?? { voice_id: env, name: env };
   const q = PAPEIS[papel].quer;
   const nota = (v) => (v.labels?.gender === q.gender ? 2 : 0) + (v.labels?.age === q.age ? 1 : 0);
-  return [...vozes].sort((a, b) => nota(b) - nota(a))[0];
+  return [...vozes].filter((v) => !RESERVADAS.includes(v.voice_id)).sort((a, b) => nota(b) - nota(a))[0];
 }
 
 async function listar() {
@@ -78,7 +80,7 @@ async function gerar(refazer) {
       method: 'POST',
       headers: { 'xi-api-key': chave(), 'Content-Type': 'application/json', Accept: 'audio/mpeg' },
       // language_code só é aceito nos modelos flash/turbo/v3; o multilingual detecta o português sozinho
-      body: JSON.stringify({ text: f.texto, model_id: MODEL, ...(/flash|turbo|v3/.test(MODEL) ? { language_code: 'pt' } : {}), voice_settings: PAPEIS[f.papel].set }),
+      body: JSON.stringify({ text: f.texto, model_id: MODEL, ...(/flash|turbo|v3|v4/.test(MODEL) ? { language_code: 'pt' } : {}), voice_settings: PAPEIS[f.papel].set }),
     });
     if (!r.ok) { console.error(`${f.chave}: HTTP ${r.status} ${await r.text()}`); if (r.status === 401 || r.status === 402) break; continue; }
     await writeFile(raw, Buffer.from(await r.arrayBuffer()));
