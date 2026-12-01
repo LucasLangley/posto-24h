@@ -284,16 +284,45 @@ const monMat = new THREE.ShaderMaterial({
       if(vUv.x<.3 && vUv.y>.9) g+= step(.5,fract(time*.5))*.0;
       gl_FragColor=vec4(g*.78,g,g*.84,1.); }`,
 });
-W.monBox = box(0.6, 0.46, 0.35, M.dark, 6.1, 1.27, 2.4);
-const mon = plane(0.5, 0.37, monMat, 6.1, 1.27, 2.58);
+// monitor de CFTV: um CRT velho de 14", com moldura, traseira afunilada, botões e LED
+// (fica no segundo módulo do balcão, à direita da registradora, que ocupa x 5,55–6,05)
+W.monGroup = new THREE.Group(); W.monGroup.position.set(6.9, 1.02, 2.4); scene.add(W.monGroup);
+{
+  const plast = std({ color: 0x2b2b2e, roughness: 0.55 }), plast2 = std({ color: 0x202022, roughness: 0.7 });
+  box(0.36, 0.025, 0.3, plast2, 0, 0.0125, -0.02, W.monGroup); // pé
+  box(0.48, 0.4, 0.06, plast, 0, 0.245, 0.12, W.monGroup); // moldura
+  box(0.42, 0.35, 0.24, plast2, 0, 0.235, -0.03, W.monGroup); // corpo
+  box(0.3, 0.25, 0.12, plast2, 0, 0.225, -0.2, W.monGroup); // traseira do tubo
+  for (let i = 0; i < 4; i++) box(0.025, 0.012, 0.01, M.dark, 0.08 + i * 0.035, 0.065, 0.152, W.monGroup); // botões
+  box(0.012, 0.012, 0.01, glow(0x44ff66, 2.5), 0.2, 0.065, 0.152, W.monGroup); // LED de energia
+}
+const mon = plane(0.4, 0.3, monMat, 0, 0.265, 0.151, 0, 0, W.monGroup);
 mon.layers.set(3);
 const camLbl = label(128, 32, (g) => { g.fillStyle = '#cfe'; g.font = 'bold 18px Courier New'; g.fillText('CAM 01 ●REC', 4, 22); });
-const camLblM = plane(0.16, 0.04, new THREE.MeshBasicMaterial({ map: camLbl, transparent: true }), 5.95, 1.42, 2.585); camLblM.layers.set(3);
-// telefone vermelho (= tem anomalia)
-const phone = new THREE.Group(); phone.position.set(7.15, 1.05, 2.3); scene.add(phone);
-box(0.28, 0.09, 0.22, M.red, 0, 0.045, 0, phone);
-box(0.3, 0.06, 0.07, M.red, 0, 0.13, 0, phone);
-box(0.04, 0.04, 0.04, glow(0xff3020, 3), 0.1, 0.1, 0.1, phone);
+const camLblM = plane(0.13, 0.033, new THREE.MeshBasicMaterial({ map: camLbl, transparent: true }), -0.12, 0.385, 0.152, 0, 0, W.monGroup); camLblM.layers.set(3);
+// telefone vermelho (= tem anomalia): aparelho de mesa com teclado, gancho, fone e fio enrolado
+// (fica no primeiro módulo, longe da registradora que ocupa x 3,25–3,75)
+const phone = new THREE.Group(); phone.position.set(4.5, 1.02, 2.35); phone.rotation.y = -0.25; scene.add(phone);
+{
+  const vermelho = std({ color: 0x9c160e, roughness: 0.32, metalness: 0.05 });
+  const tecladoTex = canvasTex(64, 48, (g, w, h) => { g.fillStyle = '#7a120b'; g.fillRect(0, 0, w, h); g.fillStyle = '#e9e2d2'; for (let r = 0; r < 4; r++) for (let c = 0; c < 3; c++) g.fillRect(8 + c * 18, 4 + r * 11, 12, 7); });
+  box(0.22, 0.05, 0.19, vermelho, 0, 0.025, 0, phone); // base
+  const deck = box(0.2, 0.025, 0.11, vermelho, 0, 0.06, 0.035, phone); deck.rotation.x = 0.32; // tampo inclinado
+  const tecl = plane(0.12, 0.085, std({ map: tecladoTex, roughness: 0.5 }), 0, 0.074, 0.04, 0, -Math.PI / 2 + 0.32, phone);
+  for (const s of [-1, 1]) box(0.03, 0.035, 0.05, vermelho, s * 0.075, 0.07, -0.055, phone); // gancho
+  const fone = new THREE.Group(); fone.position.set(0, 0.1, -0.055); phone.add(fone);
+  const cabo = new THREE.Mesh(new THREE.CapsuleGeometry(0.02, 0.15, 4, 10), vermelho); cabo.rotation.z = Math.PI / 2; fone.add(cabo);
+  for (const s of [-1, 1]) { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.028, 0.035, 14), vermelho); p.position.set(s * 0.095, -0.012, 0); fone.add(p); }
+  // fio enrolado: espiral ao longo de uma curva que desce do fone até a lateral da base
+  const pts = [];
+  for (let i = 0; i <= 240; i++) {
+    const t = i / 240, a = t * Math.PI * 2 * 22;
+    const x = -0.12 - 0.05 * Math.sin(t * Math.PI), y = 0.09 - 0.07 * Math.sin(t * Math.PI) - 0.02 * t, z = -0.055 + 0.1 * t;
+    pts.push(new THREE.Vector3(x + Math.cos(a) * 0.008, y + Math.sin(a) * 0.008, z));
+  }
+  phone.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 400, 0.0028, 5), std({ color: 0x7a100a, roughness: 0.5 })));
+  box(0.012, 0.012, 0.012, glow(0xff3020, 3), 0.08, 0.055, 0.085, phone); // luz de chamada
+}
 // relógio de ponto (= tudo normal), na parede direita
 const punch = new THREE.Group(); punch.position.set(8.86, 1.35, 4.6); scene.add(punch);
 box(0.14, 0.5, 0.36, M.metal, 0, 0, 0, punch);
@@ -1003,7 +1032,7 @@ const paperTex = canvasTex(128, 160, (g, w, h) => {
 });
 const paperMat = std({ map: paperTex, roughness: 0.95 });
 W.note = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 0.26), paperMat);
-W.note.rotation.set(-Math.PI / 2, 0, 0.35); W.note.position.set(4.95, 1.04, 2.55); scene.add(W.note);
+W.note.rotation.set(-Math.PI / 2, 0, 0.35); W.note.position.set(5.0, 1.04, 2.5); scene.add(W.note);
 W.secret = new THREE.Mesh(new THREE.PlaneGeometry(0.16, 0.21), paperMat);
 W.secret.position.set(-12, 1.2, 1.5); W.secret.rotation.y = Math.PI; W.secret.visible = false; scene.add(W.secret);
 const foundCount = () => [...found].filter((k) => ANOM[k]).length;
@@ -1180,7 +1209,7 @@ function frame(now) {
   adaptResolution(rawDt);
   update(dt, now / 1000);
   // CFTV a cada 2 quadros, só quando você está perto do monitor
-  if (G.state !== 'title' && ++cctvFrame % 3 === 0 && Math.hypot(P.x - 6.1, P.z - 2.6) < 9) {
+  if (G.state !== 'title' && ++cctvFrame % 3 === 0 && Math.hypot(P.x - 6.9, P.z - 2.6) < 9) {
     renderer.setRenderTarget(cctvRT); renderer.render(scene, cctvCam); renderer.setRenderTarget(null);
   }
   composer.render();
@@ -1281,7 +1310,7 @@ function applyModels() {
     const top = tampo() ?? 1.02;
     // apoia no tampo tudo que estava em cima do balcão antigo (que tinha 1,02 m)
     const dy = top - 1.02;
-    for (const o of [phone, W.monBox, mon, camLblM]) o.position.y += dy;
+    for (const o of [phone, W.monGroup]) o.position.y = top;
     W.noteY = top + 0.006; W.note.position.y = W.noteY;
   }
   // geladeiras no fundo, viradas pra dentro da loja
@@ -1392,6 +1421,8 @@ requestAnimationFrame(frame);
 
 // ganchos de teste
 window.__posto = { G, ANOM, P, W, SND, dawn,
+  // perfil de alturas do balcão (pra achar onde as registradoras ocupam o tampo)
+  perfil(z = 2.4) { const mods = (W.placed || []).filter((p) => p.name === 'balcao').map((p) => p.w); const out = []; for (let x = 3.0; x <= 7.6; x += 0.1) out.push(`${x.toFixed(1)}:${(surfaceY(x, z, mods) ?? 0).toFixed(2)}`); return out.join(' '); },
   // caixa de cada objeto no mundo (min/max em metros), pra achar o que flutua ou atravessa
   boxes(extra = {}) {
     const r = (v) => v.toArray().map((n) => +n.toFixed(2));
@@ -1399,7 +1430,7 @@ window.__posto = { G, ANOM, P, W, SND, dawn,
     for (const [k, o] of Object.entries(extra)) { const b = new THREE.Box3().setFromObject(o); out.push({ name: k, min: r(b.min), max: r(b.max) }); }
     return out;
   },
-  objs: { phone, punch, mon, ore, truckHL: () => W.truckHL, storeLights: () => W.storeLights.map((l) => l.position.toArray()) },
+  objs: { phone, punch, mon: W.monGroup, ore, truckHL: () => W.truckHL, storeLights: () => W.storeLights.map((l) => l.position.toArray()) },
   // renderiza um quadro em w×h e devolve um canvas 2D (usado pra gerar a capa)
   shot(w, h) {
     const ow = innerWidth, oh = innerHeight;
