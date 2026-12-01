@@ -8,6 +8,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { BILHETES, SECRETOS, CENTRAL, FALAS, FINAIS } from './historia.js';
 
 const $ = (id) => document.getElementById(id);
 const rnd = (a, b) => (b === undefined ? Math.random() * a : a + Math.random() * (b - a));
@@ -480,10 +481,11 @@ const keys = {};
 addEventListener('keydown', (e) => {
   keys[e.code] = true;
   if (e.code === 'KeyF' && G.state === 'play') { flashOn = !flashOn; sfx.click(); }
+  if (e.code === 'KeyE' && noteOpen) { closeNote(); return; }
   if (e.code === 'KeyE' && G.state === 'play') interact();
 });
 addEventListener('keyup', (e) => { keys[e.code] = false; });
-addEventListener('mousedown', () => { if (G.state === 'play' && controls.isLocked) interact(); });
+addEventListener('mousedown', () => { if (noteOpen) { closeNote(); return; } if (G.state === 'play' && controls.isLocked) interact(); });
 controls.addEventListener('unlock', () => { if (G.state === 'play') { G.state = 'paused'; show('pause'); } });
 controls.addEventListener('lock', () => { if (G.state === 'paused') { G.state = 'play'; show(null); } });
 
@@ -557,6 +559,9 @@ const SOUND_NAMES = ['hum', 'grilos', 'caminhao', 'rangido', 'batida', 'passos',
 const SND_RAW = {}, SND = {};
 let stepCuts = [];
 async function fetchSounds() {
+  // vozes do ElevenLabs: só as que o script gerou (lista em sounds/voz/index.json)
+  const vozes = await fetch('sounds/voz/index.json').then((r) => (r.ok ? r.json() : [])).catch(() => []);
+  await Promise.all(vozes.map((k) => fetch(`sounds/voz/${k}.mp3`).then((r) => (r.ok ? r.arrayBuffer() : null)).then((b) => { if (b) SND_RAW['voz_' + k] = b; }).catch(() => {})));
   await Promise.all(SOUND_NAMES.map((n) => fetch(`sounds/${n}.mp3`).then((r) => (r.ok ? r.arrayBuffer() : null)).then((b) => { if (b) SND_RAW[n] = b; }).catch(() => {})));
 }
 async function decodeSounds() {
@@ -677,11 +682,22 @@ const ANOM = {
     off() { hideFig(fig); },
     update() { if (this.gone) return; lookAtCam(fig, 1.4); if (distTo(fig) < 4.5) { this.gone = true; hideFig(fig); sfx.stinger(); glitch(0.6); } },
   },
-  figure_window: {
-    lvl: 2, name: 'alguém colado no vidro da loja, olhando pra dentro',
-    on() { fig.position.set(-4.6, 0, -0.45); fig.rotation.y = 0; fig.visible = true; this.gone = false; },
+  // regra 4: alguém no vidro puxa conversa. Responder (E) é ser pego; o certo é ligar pra central.
+  cliente: {
+    lvl: 2, name: 'alguém batendo no vidro e puxando conversa',
+    on() { fig.position.set(-2.3, 0, -0.5); fig.rotation.y = 0; fig.visible = true; this.t = 2; this.n = 0; },
     off() { hideFig(fig); },
-    update() { if (this.gone) return; lookAtCam(fig, 0.9); if (distTo(fig) < 2.6 || P.z < -1) { this.gone = true; hideFig(fig); sfx.stinger(); glitch(0.5); } },
+    update(dt) {
+      lookAtCam(fig, 1.2);
+      this.t -= dt;
+      if (this.t <= 0 && actx) {
+        const p = pan(-2.3, 1.5, -0.4, 2);
+        sfx.knock(p);
+        const k = this.n++ % 2 ? 'cliente2' : 'cliente1';
+        setTimeout(() => { if (G.anom === 'cliente') { voz(k, -2.3, 1.6, -0.4); if (distTo(fig) < 14) say(`"${FALAS[k].texto}"`, 3); } }, 900);
+        this.t = rnd(7, 10);
+      }
+    },
   },
   figure_roof: { lvl: 2, name: 'alguém em pé em cima da cobertura', on() { fig.position.set(2.5, 5.7, -11); fig.rotation.y = 0; fig.visible = true; }, off() { hideFig(fig); }, update() { lookAtCam(fig, 2.5); } },
   car_occupied: {
@@ -755,7 +771,8 @@ function pickAnom() {
   if (Math.random() < 0.3) return null;
   const max = G.hour <= 1 ? 1 : G.hour <= 2 ? 2 : 3;
   const min = G.hour >= 5 ? 2 : 1;
-  let pool = Object.keys(ANOM).filter((k) => ANOM[k].lvl <= max && ANOM[k].lvl >= min && k !== G.last);
+  const semLuz = G.hour === 4 ? ['lights_off_store', 'red_lights'] : []; // no apagão das 4h elas nem dariam pra ver
+  let pool = Object.keys(ANOM).filter((k) => ANOM[k].lvl <= max && ANOM[k].lvl >= min && k !== G.last && !semLuz.includes(k));
   const fresh = pool.filter((k) => !G.seen.has(k)); if (fresh.length) pool = fresh;
   return pool[Math.floor(rnd(pool.length))];
 }
@@ -780,6 +797,8 @@ function beginHour() {
   G.anom = pickAnom(); G.last = G.anom; if (G.anom) G.seen.add(G.anom);
   G.visited = { pumps: false, bath: false };
   G.hourT = 0; G.tension = 0;
+  W.blackout = G.hour === 4;
+  W.note.visible = true; W.secret.visible = !!secretoAtual();
   if (G.anom) ANOM[G.anom].on();
   placePlayer();
 }
@@ -806,16 +825,19 @@ function decide(reported) {
     if (had) {
       const novo = !found.has(G.anom);
       found.add(G.anom); localStorage.setItem('posto_found', JSON.stringify([...found]));
-      sub = `${novo ? 'Anomalia nova' : 'Anomalia'}: ${ANOM[G.anom].name}. (${found.size}/${TOTAL_ANOM} descobertas)`;
+      G.reported++;
+      const fala = CENTRAL.ok[Math.min(G.reported, CENTRAL.ok.length) - 1];
+      voz(fala.chave);
+      sub = `Central: "${fala.texto}" · ${novo ? 'anomalia nova' : 'anomalia'}: ${ANOM[G.anom].name} (${foundCount()}/${TOTAL_ANOM})`;
     }
-    if (had) G.reported++;
     G.hour++;
     if (G.hour >= 6) return dawn();
     transition(HOURS[G.hour], sub, false, beginHour);
   } else {
     // errar volta só uma hora (a pesquisa mostrou que reinício total frustra)
     G.resets++;
-    const why = had ? `Você deixou passar ${ANOM[G.anom].name}.` : 'Não tinha nada de errado. Ainda.';
+    let why = had ? `Você deixou passar ${ANOM[G.anom].name}.` : '';
+    if (!had) { const f = CENTRAL.falso[Math.floor(rnd(CENTRAL.falso.length))]; voz(f.chave); why = `Central: "${f.texto}"`; }
     G.hour = Math.max(0, G.hour - 1);
     sfx.stinger();
     transition(HOURS[G.hour], `${why} O relógio voltou uma hora.`, true, beginHour);
@@ -845,12 +867,42 @@ function finish() {
   const s = Math.round((performance.now() - G.t0) / 1000);
   const bom = G.ending === 'bom';
   $('endt').textContent = bom ? '06:00' : '06:00 ?';
-  $('estats').innerHTML = (bom
-    ? `O sol nasceu. Seu Antônio chegou com o pão e perguntou: "Tudo tranquilo essa noite?"<br>Você disse que sim. Na câmera, alguém continuou atrás do balcão depois que você saiu.<br><span style="color:#8a8170">final 1 de 2: o amanhecer</span><br>`
-    : `O sol não nasceu. O telefone vermelho tocou, e a voz do outro lado era a sua: "Tudo tranquilo essa noite?"<br>Você errou ${G.resets} vez${G.resets === 1 ? '' : 'es'}. O posto lembra.<br><span style="color:#8a8170">final 2 de 2: o turno que não acaba · reporte 4 anomalias com até 3 erros pra ver o outro</span><br>`) + `
+  if (bom) voz('final_bom');
+  const txt = (bom ? FINAIS.bom : FINAIS.ruim).replace(/\n/g, '<br>');
+  const prox = secretoAtual() ? 'tem um papel colado no orelhão' : `descubra ${SECRETOS[0].precisa} anomalias pra achar o que está colado no orelhão`;
+  $('estats').innerHTML = txt + (bom
+    ? `<br><span style="color:#8a8170">final 1 de 2: o amanhecer · ${prox}</span><br>`
+    : `<br>Você errou ${G.resets} vez${G.resets === 1 ? '' : 'es'}. O posto lembra.<br><span style="color:#8a8170">final 2 de 2: o turno que não acaba · reporte 4 anomalias com até 3 erros pra ver o outro</span><br>`) + `
     reinícios: <b>${G.resets}</b> · tempo: <b>${Math.floor(s / 60)}min ${s % 60}s</b><br>
-    anomalias descobertas: <b>${found.size}/${Object.keys(ANOM).length}</b>`;
+    anomalias descobertas: <b>${foundCount()}/${TOTAL_ANOM}</b>`;
   show('end');
+}
+
+// ================================================================ bilhetes (a história em fragmentos)
+const paperTex = canvasTex(128, 160, (g, w, h) => {
+  g.fillStyle = '#e8dfc6'; g.fillRect(0, 0, w, h);
+  g.strokeStyle = 'rgba(40,40,60,.55)'; g.lineWidth = 2;
+  for (let y = 22; y < h - 10; y += 12) { g.beginPath(); g.moveTo(12, y); for (let x = 12; x < w - 14 - rnd(30); x += 6) g.lineTo(x, y + rnd(-1.5, 1.5)); g.stroke(); }
+});
+const paperMat = std({ map: paperTex, roughness: 0.95 });
+W.note = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 0.26), paperMat);
+W.note.rotation.set(-Math.PI / 2, 0, 0.35); W.note.position.set(4.95, 1.04, 2.55); scene.add(W.note);
+W.secret = new THREE.Mesh(new THREE.PlaneGeometry(0.16, 0.21), paperMat);
+W.secret.position.set(-12, 1.2, 1.5); W.secret.rotation.y = Math.PI; W.secret.visible = false; scene.add(W.secret);
+const foundCount = () => [...found].filter((k) => ANOM[k]).length;
+const secretoAtual = () => [...SECRETOS].reverse().find((s) => foundCount() >= s.precisa);
+let noteOpen = false;
+function openNote(n) {
+  noteOpen = true; sfx.click();
+  $('notebody').innerHTML = `<h2>${n.de}</h2>` + n.texto.split('\n').map((l) => (l ? `<div>${l}</div>` : '<br>')).join('');
+  $('noteview').classList.add('on');
+}
+function closeNote() { noteOpen = false; $('noteview').classList.remove('on'); }
+
+// ================================================================ vozes (ElevenLabs, opcionais)
+function voz(chave, x, y, z) {
+  if (!SND['voz_' + chave]) return false;
+  return playBuf('voz_' + chave, x === undefined ? master : pan(x, y, z, 2), { vol: 1.3 });
 }
 
 // ================================================================ interação
@@ -858,7 +910,18 @@ const ray = new THREE.Raycaster(); ray.far = 2.7;
 const INTER = [
   { obj: punch, label: () => (G.visited.pumps && G.visited.bath ? 'E  bater o ponto  (tudo normal)' : 'faça a ronda antes: bombas e banheiro'), act() { if (!(G.visited.pumps && G.visited.bath)) return; sfx.punch(); decide(false); } },
   { obj: phone, label: () => 'E  ligar pra central  (tem algo errado)', act() { sfx.dial(); decide(true); } },
-  { obj: ore, label: () => (G.anom === 'orelhao' ? 'E  atender' : ''), act() { if (G.anom === 'orelhao') jumpscare('Regra 5: não atenda o orelhão.'); } },
+  { obj: W.note, label: () => (W.note.visible ? 'E  ler o bilhete' : ''), act() { openNote(BILHETES[G.hour] ?? BILHETES[0]); } },
+  { obj: W.secret, label: () => (W.secret.visible ? 'E  ler o papel colado' : ''), act() { const s = secretoAtual(); if (s) openNote(s); } },
+  { obj: fig, label: () => (G.anom === 'cliente' && fig.visible ? 'E  responder' : ''), act() { jumpscare('Regra 4: não converse com ninguém depois da meia-noite.'); } },
+  {
+    obj: ore, label: () => (G.anom === 'orelhao' ? 'E  atender' : ''),
+    act() {
+      if (G.anom !== 'orelhao') return;
+      ANOM.orelhao.p = null; // para de tocar
+      if (voz('orelhao')) { say(`"${FALAS.orelhao.texto}"`, 2); setTimeout(() => jumpscare('Regra 5: não atenda o orelhão.'), 1500); }
+      else jumpscare('Regra 5: não atenda o orelhão.');
+    },
+  },
 ];
 let hover = null;
 function updateHover() {
@@ -906,7 +969,7 @@ function update(dt, time) {
     ambientEvents(dt);
     updateHover();
     const v = (k) => (G.visited[k] ? '■' : '□');
-    $('info').innerHTML = `<b>${HOURS[G.hour]}</b> · ronda ${v('pumps')} bombas ${v('bath')} banheiro<br>anomalias descobertas ${found.size}/${TOTAL_ANOM} · F lanterna`;
+    $('info').innerHTML = `<b>${HOURS[G.hour]}</b> · ronda ${v('pumps')} bombas ${v('bath')} banheiro<br>anomalias descobertas ${foundCount()}/${TOTAL_ANOM} · F lanterna`;
   } else { $('prompt').textContent = ''; }
 
   // susto: a cara gruda na sua frente
@@ -925,7 +988,15 @@ function update(dt, time) {
   W.hands[0].rotation.x = (G.hour / 12) * Math.PI * 2;
 
   // luzes da loja: fluorescente velha piscando
-  const off = W.storeOff, flick = Math.random() < 0.012 ? 0.2 : 1;
+  // apagão das 4h (é normal, avisa o bilhete das 3h): loja e cobertura quase apagadas, só a lanterna
+  if (G.state !== 'dawn') {
+    const bo = W.blackout && Math.random() > 0.02;
+    W.canopyLights.forEach((l) => { l.intensity = bo ? 0 : 26; });
+    if (W.blackout) W.canopyPanels.forEach((p) => p.material.color.setRGB(bo ? 0.03 : 1.5, bo ? 0.03 : 1.4, bo ? 0.03 : 1.3));
+    else if (W.wasBlackout) (G.anom === 'red_lights' ? ANOM.red_lights.on() : ANOM.red_lights.off());
+    W.wasBlackout = W.blackout;
+  }
+  const off = W.storeOff || W.blackout, flick = Math.random() < 0.012 ? 0.2 : 1;
   W.storeLights.forEach((l, i) => { l.intensity = off ? (i === 2 && Math.random() < 0.3 ? 10 : 0) : 24 * (i === 1 ? flick : 1); });
   W.storePanels.forEach((p, i) => { const k = off ? (i === 4 && W.storeLights[2].intensity > 0 ? 1 : 0.04) : i === 1 || i === 3 ? flick : 1; p.material.color.setRGB(2.2 * k, 2.3 * k, 2.35 * k); });
   if (amb.hum) amb.hum.gain.value = (SND.hum ? 0.5 : 0.035) * (off ? 0.1 : 1);
@@ -958,7 +1029,7 @@ function update(dt, time) {
     } else {
       // o sol não vem: as luzes morrem e o telefone vermelho toca
       W.storeOff = true; W.canopyLights.forEach((l) => { l.intensity = 26 * Math.max(0, 1 - k * 2); });
-      if (k > 0.35 && !G.endRing && actx) { G.endRing = true; sfx.ring(pan(7.15, 1.1, 2.3, 2)); glitch(0.6); }
+      if (k > 0.35 && !G.endRing && actx) { G.endRing = true; sfx.ring(pan(7.15, 1.1, 2.3, 2)); glitch(0.6); setTimeout(() => voz('final_ruim', 7.15, 1.1, 2.3), 2600); }
     }
     if (k >= 1 && G.state === 'dawn') finish();
   }
@@ -1089,7 +1160,7 @@ camera.position.set(-3, 1.7, -24); camera.lookAt(2, 1.2, 4); // vista do menu
 $('start').onclick = startGame;
 $('again').onclick = () => { G.state = 'title'; scene.background.copy(NIGHT); scene.fog.color.copy(NIGHT); scene.fog.density = 0.042; W.hemi.intensity = 0.35; W.canopyLights.forEach((l) => { l.intensity = 26; }); startGame(); };
 $('resume').onclick = () => controls.lock();
-$('found').textContent = found.size ? `anomalias descobertas: ${found.size}/${Object.keys(ANOM).length}` : '';
+$('found').textContent = foundCount() ? `anomalias descobertas: ${foundCount()}/${TOTAL_ANOM}` : '';
 if (matchMedia('(pointer: coarse)').matches && !matchMedia('(pointer: fine)').matches) { $('mobile').style.display = 'block'; }
 await Promise.all([loadModels((p) => { $('loading').textContent = `CARREGANDO O POSTO… ${Math.round(p * 100)}%`; }), loadTextures(), fetchSounds()]);
 applyModels();

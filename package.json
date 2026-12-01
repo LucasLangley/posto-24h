@@ -1,0 +1,13 @@
+{
+  "name": "posto-24h",
+  "private": true,
+  "type": "module",
+  "description": "Jogo de terror de anomalias para a VibeJam. Sem build: sirva a pasta.",
+  "scripts": {
+    "dev": "python -m http.server 5174",
+    "modelos": "node tools/tripo.mjs",
+    "texturas": "node tools/texturas.mjs",
+    "sons": "node tools/sons.mjs",
+    "vozes": "node tools/vozes.mjs"
+  }
+}
