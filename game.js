@@ -1190,7 +1190,7 @@ function frame(now) {
 // Cada GLB vem normalizado (altura ~1). place() escala, apoia no chão e centraliza.
 const MODELS = {};
 const gltfLoader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-const MODEL_NAMES = ['figura', 'bomba', 'orelhao', 'balcao', 'geladeira', 'cafe', 'carro', 'caminhao', 'cadeira', 'extintor', 'gondola', 'cigarros', 'freezer', 'calibrador', 'botijoes', 'kitilha', 'totem', 'cacamba'];
+const MODEL_NAMES = ['figura', 'bomba', 'orelhao', 'balcao', 'geladeira', 'cafe', 'carro', 'caminhao', 'cadeira', 'extintor', 'gondola', 'cigarros', 'freezer', 'calibrador', 'botijoes', 'kitilha', 'totem', 'cacamba', 'pneus'];
 async function loadModels(onProgress) {
   let done = 0;
   await Promise.all(MODEL_NAMES.map((n) => gltfLoader.loadAsync(`models/${n}.glb`)
