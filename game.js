@@ -349,9 +349,23 @@ W.hands = [0.13, 0.19, 0.21].map((len, i) => {
 W.clockDir = 1; W.clockSpin = 0;
 // cartaz de regras
 plane(0.8, 1.1, std({ map: posterTex, roughness: 0.9 }), 8.88, 1.65, 6.9, -Math.PI / 2);
-// TV velha no canto
-box(0.7, 0.55, 0.5, M.dark, -8.55, 2.65, 1.4);
-W.tv = plane(0.58, 0.44, new THREE.MeshBasicMaterial({ map: tvTex, color: 0xaaaaaa }), -8.19, 2.65, 1.4, Math.PI / 2);
+// TV velha de tubo no canto, num suporte de parede, virada pra loja (a frente aponta pra +x)
+{
+  const tv = new THREE.Group(); tv.position.set(-8.3, 2.45, 1.4); tv.rotation.y = -0.45; scene.add(tv);
+  const casca = std({ color: 0x2a2826, roughness: 0.6 }), casca2 = std({ color: 0x1e1d1c, roughness: 0.75 }), ferro = std({ color: 0x3a3a3c, roughness: 0.5, metalness: 0.6 });
+  // moldura em 4 peças em volta da tela (assim a tela fica embutida, não colada na frente)
+  for (const s of [-1, 1]) box(0.05, 0.06, 0.66, casca, 0.27, 0.22 + s * 0.22, 0, tv);
+  for (const s of [-1, 1]) box(0.05, 0.38, 0.07, casca, 0.271, 0.22, s * 0.295, tv);
+  box(0.42, 0.46, 0.6, casca2, 0.04, 0.22, 0, tv); // corpo
+  box(0.26, 0.34, 0.42, casca2, -0.28, 0.21, 0, tv); // traseira do tubo
+  box(0.02, 0.04, 0.12, M.dark, 0.3, 0.02, 0.2, tv); // botões embaixo da tela
+  box(0.012, 0.012, 0.012, glow(0xff3020, 2.2), 0.3, 0.02, 0.27, tv); // LED de standby
+  // suporte de parede: bandeja embaixo da TV e braço até a parede
+  box(0.5, 0.03, 0.5, ferro, 0, -0.02, 0, tv);
+  box(0.55, 0.04, 0.04, ferro, -0.3, -0.04, 0, tv);
+  box(0.04, 0.3, 0.12, ferro, -0.58, 0.08, 0, tv);
+  W.tv = plane(0.54, 0.38, new THREE.MeshBasicMaterial({ map: tvTex, color: 0x8a8a8a }), 0.255, 0.22, 0, Math.PI / 2, 0, tv);
+}
 
 
 // ---- cobertura das bombas
